@@ -1,17 +1,24 @@
-import { DatabaseSync } from 'node:sqlite';
-import { readFileSync, existsSync } from 'node:fs';
+import Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const DB_PATH = process.env.DB_PATH || './fixit.db';
+
+// Ensure directory exists
+const dbDir = dirname(DB_PATH);
+if (dbDir && dbDir !== '.' && !existsSync(dbDir)) {
+  mkdirSync(dbDir, { recursive: true });
+}
 
 let db;
 
 export function getDb() {
   if (!db) {
-    db = new DatabaseSync(DB_PATH);
-    db.exec('PRAGMA journal_mode = WAL');
-    db.exec('PRAGMA foreign_keys = ON');
-    db.exec('PRAGMA synchronous = NORMAL');
+    db = new Database(DB_PATH);
+    db.pragma('journal_mode = WAL');
+    db.pragma('foreign_keys = ON');
+    db.pragma('synchronous = NORMAL');
   }
   return db;
 }
@@ -215,14 +222,14 @@ function seedCategories(db) {
   if (count.c > 0) return;
 
   const categories = [
-    { name: 'Plumbing Services', slug: 'plumbing', description: 'Pipe repairs, leaks, drainage, water heater installation and all plumbing needs.', icon: '🔧', starting_price: 299 },
-    { name: 'Electrical Works', slug: 'electrical', description: 'Wiring, switchboard repairs, fan installation, short circuits and electrical safety.', icon: '⚡', starting_price: 349 },
-    { name: 'Carpentry & Woodwork', slug: 'carpentry', description: 'Furniture repair, door/window fixing, custom woodwork and cabinet installation.', icon: '🪚', starting_price: 399 },
-    { name: 'AC Repair & HVAC', slug: 'ac-hvac', description: 'AC servicing, gas refill, installation, cooling issues and HVAC maintenance.', icon: '❄️', starting_price: 499 },
-    { name: 'Appliance Repair', slug: 'appliance', description: 'Washing machine, refrigerator, microwave, TV and all home appliance repairs.', icon: '🔌', starting_price: 299 },
-    { name: 'Painting & Waterproofing', slug: 'painting', description: 'Interior/exterior painting, wall textures, waterproofing and surface finishing.', icon: '🎨', starting_price: 999 },
-    { name: 'Cleaning Services', slug: 'cleaning', description: 'Deep cleaning, sofa cleaning, bathroom sanitization and post-construction cleanup.', icon: '🧹', starting_price: 599 },
-    { name: 'Other Home Repairs', slug: 'other', description: 'Any other home repair or maintenance service not listed above.', icon: '🏠', starting_price: 199 }
+    { name: 'Plumbing Services', slug: 'plumbing', description: 'Leak repairs, pipe installations, drain clearing, tap & fixture repairs.', icon: '🔧', starting_price: 45 },
+    { name: 'Electrical Works', slug: 'electrical', description: 'Wiring, circuit breakers, light fixtures, switchboard installations.', icon: '⚡', starting_price: 50 },
+    { name: 'Carpentry & Woodwork', slug: 'carpentry', description: 'Furniture repair, door locks, custom cabinets, hinge alignment.', icon: '🪚', starting_price: 40 },
+    { name: 'AC Repair & HVAC', slug: 'ac-hvac', description: 'AC servicing, gas charging, filter cleaning, cooling diagnostics.', icon: '❄️', starting_price: 55 },
+    { name: 'Appliance Repair', slug: 'appliance', description: 'Washing machines, refrigerators, microwaves, dishwashers, TVs.', icon: '🔌', starting_price: 45 },
+    { name: 'Painting & Waterproofing', slug: 'painting', description: 'Wall touch-ups, full room painting, dampness sealing, plastering.', icon: '🎨', starting_price: 60 },
+    { name: 'Cleaning Services', slug: 'cleaning', description: 'Deep cleaning, sofa cleaning, bathroom sanitization and cleanup.', icon: '🧹', starting_price: 35 },
+    { name: 'Other Home Repairs', slug: 'other', description: 'Any other home repair or maintenance service not listed above.', icon: '🏠', starting_price: 30 }
   ];
 
   const stmt = db.prepare(`INSERT INTO categories (name, slug, description, icon, starting_price) VALUES (?, ?, ?, ?, ?)`);
