@@ -5,6 +5,7 @@ services:
     plan: free
     buildCommand: npm install
     startCommand: node backend/server.js
+    nodeVersion: 22.5.0
     envVars:
       - key: NODE_ENV
         value: production
