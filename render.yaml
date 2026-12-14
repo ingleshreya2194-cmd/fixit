@@ -6,12 +6,12 @@ services:
     buildCommand: npm install
     startCommand: node backend/server.js
     envVars:
+      - key: NODE_VERSION
+        value: 22.11.0
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 10000
       - key: SESSION_SECRET
-        generateValue: true
+        value: fixit_secret_render_2024_xyz
       - key: ADMIN_EMAIL
         value: admin@fixit.com
       - key: ADMIN_PASSWORD
