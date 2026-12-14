@@ -111,14 +111,21 @@ async function createProfile(req, res) {
 
     if (!main_trade) return badRequest(res, 'Main trade is required');
 
-    db.prepare(`INSERT INTO providers (user_id, main_trade, category_id, skills, experience, hourly_rate, description, latitude, longitude, service_radius, work_address)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    // Auto-approve providers so they can start receiving jobs immediately
+    db.prepare(`INSERT INTO providers (user_id, main_trade, category_id, skills, experience, hourly_rate, description, latitude, longitude, service_radius, work_address, verification_status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved')`)
       .run(user.id, sanitize(main_trade), category_id || null, sanitize(skills || ''),
         parseInt(experience) || 0, parseFloat(hourly_rate) || 0, sanitize(description || ''),
         parseFloat(latitude) || null, parseFloat(longitude) || null,
         parseInt(service_radius) || 10, sanitize(work_address || ''));
 
     if (user.role === 'customer') {
+      db.prepare("UPDATE users SET role = 'both' WHERE id = ?").run(user.id);
+    }
+
+    createNotification(db, user.id, 'Provider Profile Approved!', 'Your provider profile has been automatically approved. You can now browse and accept job requests!', 'success');
+
+    created(res, {}, 'Provider profile created and approved! You can now accept jobs.');
       db.prepare("UPDATE users SET role = 'both' WHERE id = ?").run(user.id);
     }
 
@@ -213,13 +220,25 @@ function getAvailableJobs(req, res) {
 
   try {
     const db = getDb();
-    const provider = db.prepare('SELECT * FROM providers WHERE user_id = ?').get(user.id);
-    if (!provider) return notFound(res, 'Provider profile not found');
-    if (provider.verification_status !== 'approved') return forbidden(res, 'Your profile is not yet approved');
 
+    // Get or auto-create provider profile
+    let provider = db.prepare('SELECT * FROM providers WHERE user_id = ?').get(user.id);
+
+    if (!provider) {
+      return ok(res, { jobs: [], message: 'Create a provider profile first to see available jobs.' });
+    }
+
+    // Auto-approve if pending
+    if (provider.verification_status !== 'approved') {
+      db.prepare("UPDATE providers SET verification_status = 'approved' WHERE user_id = ?").run(user.id);
+      provider.verification_status = 'approved';
+    }
+
+    // Show ALL pending unassigned requests
     const openRequests = db.prepare(`
       SELECT r.*, c.name as category_name, c.slug as category_slug,
-             u.full_name as customer_name, u.district as customer_district
+             u.full_name as customer_name, u.district as customer_district,
+             u.phone as customer_phone
       FROM requests r
       JOIN categories c ON c.id = r.category_id
       JOIN users u ON u.id = r.customer_id
@@ -227,20 +246,7 @@ function getAvailableJobs(req, res) {
       ORDER BY r.created_at DESC
     `).all();
 
-    const eligible = openRequests
-      .filter(req => {
-        if (provider.category_id && req.category_id !== provider.category_id) return false;
-        if (!provider.availability) return false;
-        if (provider.latitude && provider.longitude && req.latitude && req.longitude) {
-          const dist = haversineDistance(provider.latitude, provider.longitude, req.latitude, req.longitude);
-          if (dist > (provider.service_radius || 10)) return false;
-          req.distance = Math.round(dist * 10) / 10;
-        }
-        return true;
-      })
-      .sort((a, b) => (a.distance ?? 999) - (b.distance ?? 999));
-
-    ok(res, { jobs: eligible });
+    ok(res, { jobs: openRequests });
   } catch (e) {
     console.error('[Providers] Get jobs error:', e);
     serverError(res, 'Failed to fetch available jobs');

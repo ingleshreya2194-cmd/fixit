@@ -97,6 +97,20 @@ async function createRequest(req, res) {
 
     createNotification(db, user.id, 'Ticket Created', `Your repair request "${sanitize(title)}" has been submitted. Ticket: ${ticketRef}`, 'success', request.id);
 
+    // Notify ALL approved providers about new request
+    const allProviders = db.prepare(`
+      SELECT p.user_id FROM providers p
+      WHERE p.verification_status = 'approved' AND p.availability = 1
+    `).all();
+
+    for (const p of allProviders) {
+      if (p.user_id !== user.id) {
+        createNotification(db, p.user_id, '🔔 New Job Available!',
+          `New repair request: "${sanitize(title)}" in ${sanitize(fields.district || fields.address || 'your area')}. Category: ${category_id}. Click to view and accept!`,
+          'info', request.id);
+      }
+    }
+
     created(res, { ticket_reference: ticketRef, request_id: request.id }, 'Repair request submitted successfully');
   } catch (e) {
     console.error('[Requests] Create error:', e);
@@ -185,16 +199,20 @@ async function acceptRequest(req, res, id) {
 
   try {
     const db = getDb();
-    const provider = db.prepare('SELECT * FROM providers WHERE user_id = ?').get(user.id);
-    if (!provider) return forbidden(res, 'Provider profile required');
-    if (provider.verification_status !== 'approved') return forbidden(res, 'Your profile is not yet approved');
+    let provider = db.prepare('SELECT * FROM providers WHERE user_id = ?').get(user.id);
+    if (!provider) return forbidden(res, 'Create a provider profile first');
+
+    // Auto-approve if pending
+    if (provider.verification_status !== 'approved') {
+      db.prepare("UPDATE providers SET verification_status = 'approved' WHERE user_id = ?").run(user.id);
+      provider.verification_status = 'approved';
+    }
 
     const request = db.prepare('SELECT * FROM requests WHERE id = ?').get(parseInt(id));
     if (!request) return notFound(res, 'Request not found');
     if (request.status !== 'pending') return badRequest(res, 'This request is no longer available');
-    if (request.provider_id) return badRequest(res, 'This request has already been accepted');
+    if (request.provider_id) return badRequest(res, 'This request has already been accepted by another provider');
 
-    // Atomic update to prevent race condition
     const result = db.prepare(`
       UPDATE requests SET provider_id = ?, status = 'accepted', updated_at = datetime('now')
       WHERE id = ? AND status = 'pending' AND provider_id IS NULL
@@ -202,10 +220,10 @@ async function acceptRequest(req, res, id) {
 
     if (result.changes === 0) return badRequest(res, 'Request was just accepted by another provider');
 
-    createNotification(db, request.customer_id, 'Provider Accepted Your Request',
-      `A professional has accepted your repair request "${request.title}". Ticket: ${request.ticket_reference}`, 'success', request.id);
+    createNotification(db, request.customer_id, '✅ Provider Accepted Your Request!',
+      `A professional has accepted your repair request "${request.title}". They will contact you soon! Ticket: ${request.ticket_reference}`, 'success', request.id);
 
-    ok(res, {}, 'Request accepted successfully');
+    ok(res, {}, 'Request accepted successfully! Customer has been notified.');
   } catch (e) {
     console.error('[Requests] Accept error:', e);
     serverError(res, 'Failed to accept request');

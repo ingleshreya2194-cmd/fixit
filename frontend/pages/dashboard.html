@@ -270,6 +270,17 @@
     loadOverview();
     loadCategories();
     Notifications.initNavbar();
+
+    // Auto-refresh every 15 seconds to show new provider responses
+    setInterval(() => {
+      if (document.getElementById('section-overview').style.display !== 'none') {
+        loadOverview();
+      }
+      if (document.getElementById('section-tickets').style.display !== 'none') {
+        loadTickets();
+      }
+      Notifications.refresh();
+    }, 15000);
   }
 
   async function loadOverview() {
