@@ -1,11 +1,10 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const DB_PATH = process.env.DB_PATH || './fixit.db';
 
-// Ensure directory exists
 const dbDir = dirname(DB_PATH);
 if (dbDir && dbDir !== '.' && !existsSync(dbDir)) {
   mkdirSync(dbDir, { recursive: true });
@@ -15,10 +14,10 @@ let db;
 
 export function getDb() {
   if (!db) {
-    db = new Database(DB_PATH);
-    db.pragma('journal_mode = WAL');
-    db.pragma('foreign_keys = ON');
-    db.pragma('synchronous = NORMAL');
+    db = new DatabaseSync(DB_PATH);
+    db.exec('PRAGMA journal_mode = WAL');
+    db.exec('PRAGMA foreign_keys = ON');
+    db.exec('PRAGMA synchronous = NORMAL');
   }
   return db;
 }
@@ -42,7 +41,6 @@ export function initDb() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-
     CREATE TABLE IF NOT EXISTS sessions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
@@ -51,7 +49,6 @@ export function initDb() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
-
     CREATE TABLE IF NOT EXISTS otps (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       email TEXT NOT NULL,
@@ -62,7 +59,6 @@ export function initDb() {
       used INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-
     CREATE TABLE IF NOT EXISTS categories (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -73,7 +69,6 @@ export function initDb() {
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-
     CREATE TABLE IF NOT EXISTS providers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL UNIQUE,
@@ -96,7 +91,6 @@ export function initDb() {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (category_id) REFERENCES categories(id)
     );
-
     CREATE TABLE IF NOT EXISTS provider_documents (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       provider_id INTEGER NOT NULL,
@@ -106,7 +100,6 @@ export function initDb() {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE CASCADE
     );
-
     CREATE TABLE IF NOT EXISTS requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ticket_reference TEXT NOT NULL UNIQUE,
@@ -134,7 +127,6 @@ export function initDb() {
       FOREIGN KEY (provider_id) REFERENCES providers(id),
       FOREIGN KEY (category_id) REFERENCES categories(id)
     );
-
     CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       request_id INTEGER NOT NULL,
@@ -146,7 +138,6 @@ export function initDb() {
       FOREIGN KEY (request_id) REFERENCES requests(id) ON DELETE CASCADE,
       FOREIGN KEY (sender_id) REFERENCES users(id)
     );
-
     CREATE TABLE IF NOT EXISTS price_proposals (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       request_id INTEGER NOT NULL,
@@ -158,7 +149,6 @@ export function initDb() {
       FOREIGN KEY (request_id) REFERENCES requests(id) ON DELETE CASCADE,
       FOREIGN KEY (sender_id) REFERENCES users(id)
     );
-
     CREATE TABLE IF NOT EXISTS reviews (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       request_id INTEGER NOT NULL UNIQUE,
@@ -172,7 +162,6 @@ export function initDb() {
       FOREIGN KEY (customer_id) REFERENCES users(id),
       FOREIGN KEY (provider_id) REFERENCES providers(id)
     );
-
     CREATE TABLE IF NOT EXISTS notifications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
@@ -185,7 +174,6 @@ export function initDb() {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (related_request_id) REFERENCES requests(id)
     );
-
     CREATE TABLE IF NOT EXISTS disputes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       request_id INTEGER NOT NULL,
@@ -199,7 +187,6 @@ export function initDb() {
       FOREIGN KEY (request_id) REFERENCES requests(id),
       FOREIGN KEY (raised_by) REFERENCES users(id)
     );
-
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(session_token_hash);
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_requests_customer ON requests(customer_id);
@@ -212,7 +199,6 @@ export function initDb() {
 
   seedCategories(db);
   seedAdmin(db);
-
   console.log('[DB] Database initialized successfully');
   return db;
 }
@@ -220,7 +206,6 @@ export function initDb() {
 function seedCategories(db) {
   const count = db.prepare('SELECT COUNT(*) as c FROM categories').get();
   if (count.c > 0) return;
-
   const categories = [
     { name: 'Plumbing Services', slug: 'plumbing', description: 'Leak repairs, pipe installations, drain clearing, tap & fixture repairs.', icon: '🔧', starting_price: 45 },
     { name: 'Electrical Works', slug: 'electrical', description: 'Wiring, circuit breakers, light fixtures, switchboard installations.', icon: '⚡', starting_price: 50 },
@@ -231,11 +216,8 @@ function seedCategories(db) {
     { name: 'Cleaning Services', slug: 'cleaning', description: 'Deep cleaning, sofa cleaning, bathroom sanitization and cleanup.', icon: '🧹', starting_price: 35 },
     { name: 'Other Home Repairs', slug: 'other', description: 'Any other home repair or maintenance service not listed above.', icon: '🏠', starting_price: 30 }
   ];
-
   const stmt = db.prepare(`INSERT INTO categories (name, slug, description, icon, starting_price) VALUES (?, ?, ?, ?, ?)`);
-  for (const c of categories) {
-    stmt.run(c.name, c.slug, c.description, c.icon, c.starting_price);
-  }
+  for (const c of categories) stmt.run(c.name, c.slug, c.description, c.icon, c.starting_price);
   console.log('[DB] Categories seeded');
 }
 
@@ -243,11 +225,8 @@ function seedAdmin(db) {
   const adminEmail = process.env.ADMIN_EMAIL || 'admin@fixit.com';
   const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
   if (existing) return;
-
   const adminPass = process.env.ADMIN_PASSWORD || 'Admin@123456';
   const hash = createHash('sha256').update(adminPass + 'fixit_salt_2024').digest('hex');
-
-  db.prepare(`INSERT INTO users (full_name, email, password_hash, role, account_status, email_verified)
-    VALUES (?, ?, ?, 'admin', 'active', 1)`).run('Administrator', adminEmail, hash);
+  db.prepare(`INSERT INTO users (full_name, email, password_hash, role, account_status, email_verified) VALUES (?, ?, ?, 'admin', 'active', 1)`).run('Administrator', adminEmail, hash);
   console.log('[DB] Admin user seeded:', adminEmail);
 }
